@@ -1,0 +1,61 @@
+# This is a basic workflow to help you get started with Actions
+
+name: Build PELICIN LAYAR
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cari project (folder biasa atau ZIP)
+        id: project
+        run: |
+          if [ ! -f settings.gradle.kts ]; then
+            ZIP=$(find . -name '*.zip' | sort | tail -1)
+            if [ -z "$ZIP" ]; then echo "::error::File project atau ZIP tidak ditemukan"; exit 1; fi
+            unzip -qo "$ZIP" -d _src
+          fi
+          FILE=$(find . -name settings.gradle.kts | head -1)
+          if [ -z "$FILE" ]; then echo "::error::settings.gradle.kts tidak ditemukan"; exit 1; fi
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: Set nama aplikasi PELICIN LAYAR
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: |
+          sed -i 's/android:label="PELICIN"/android:label="PELICIN LAYAR"/' app/src/main/AndroidManifest.xml
+          sed -i 's/label("PELICIN", 32f/label("PELICIN LAYAR", 32f/' app/src/main/java/com/pelicin/app/MainActivity.kt
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        working-directory: ${{ steps.project.outputs.dir }}
+        run: gradle assembleDebug -Pkotlin.jvm.target.validation.mode=warning --stacktrace
+
+      - name: Siapkan APK
+        run: |
+          mkdir -p hasil
+          cp "${{ steps.project.outputs.dir }}/app/build/outputs/apk/debug/app-debug.apk" hasil/PELICIN-LAYAR.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PELICIN-LAYAR
+          path: hasil/PELICIN-LAYAR.apk
+          if-no-files-found: error
